@@ -1,0 +1,779 @@
+<title>Loan ledger</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="A loan ledger for a small finance agency or moneylender. Add borrowers and loans with a monthly or yearly interest rate such as 2 or 3 percent, record interest and principal payments, and see interest due, overdue loans and totals. Looks like a clean accounting ledger with a table of loans and a side panel for each borrower. Also called a money lending register, vatti book or lending app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one ruled ledger. Summary strip on top, a table of loans below, a slide-over panel for each loan. Figures in mono, labels in sans. */
+:root {
+  --bg: #eef2f1;
+  --surface: #ffffff;
+  --ink: #12211d;
+  --muted: #566761;
+  --line: #d3ddd9;
+  --accent: #0b6b57;
+  --accent-ink: #ffffff;
+  --accent-soft: #dcf0e8;
+  --warn: #8a5300;
+  --warn-soft: #fbeed3;
+  --bad: #a12a2a;
+  --bad-soft: #f8e0dd;
+  --off: #5b6662;
+  --off-soft: #e4e9e7;
+  --scrim: rgba(10, 20, 17, 0.45);
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1513;
+    --surface: #15201d;
+    --ink: #e3eee9;
+    --muted: #90a29b;
+    --line: #26352f;
+    --accent: #43c3a0;
+    --accent-ink: #05231b;
+    --accent-soft: #123228;
+    --warn: #f0b45a;
+    --warn-soft: #3a2b10;
+    --bad: #f28b82;
+    --bad-soft: #3b1b1a;
+    --off: #9aaba5;
+    --off-soft: #22302b;
+    --scrim: rgba(0, 0, 0, 0.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1513;
+  --surface: #15201d;
+  --ink: #e3eee9;
+  --muted: #90a29b;
+  --line: #26352f;
+  --accent: #43c3a0;
+  --accent-ink: #05231b;
+  --accent-soft: #123228;
+  --warn: #f0b45a;
+  --warn-soft: #3a2b10;
+  --bad: #f28b82;
+  --bad-soft: #3b1b1a;
+  --off: #9aaba5;
+  --off-soft: #22302b;
+  --scrim: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.45;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.shell { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; }
+.eyebrow { font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.top h1 { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; margin-top: 4px; }
+.asof { color: var(--muted); font-size: 13px; margin-top: 4px; }
+.top-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.btn {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 6px;
+  padding: 9px 14px; font-weight: 500; line-height: 1.2;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.danger { color: var(--bad); }
+.btn.small { padding: 6px 10px; font-size: 13px; }
+.btn.link { border-color: transparent; background: transparent; color: var(--accent); padding-inline: 4px; }
+
+.banner { background: var(--warn-soft); color: var(--warn); border-radius: 6px; padding: 10px 14px; font-size: 13px; }
+
+/* summary */
+.summary {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+}
+.cell { background: var(--surface); padding: 16px 18px; min-width: 0; }
+.lbl { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.fig { font-family: var(--font-mono); font-size: 25px; font-weight: 500; margin-top: 6px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.fig.warn { color: var(--warn); }
+.fig.good { color: var(--accent); }
+.hint { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+/* toolbar */
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.search { flex: 1 1 220px; max-width: 360px; min-width: 0; }
+.search input {
+  width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 9px 12px;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.chip b { font-family: var(--font-mono); font-weight: 500; margin-left: 4px; }
+
+/* ledger table */
+.ledger { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.thead, .row {
+  display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr) minmax(0, 0.9fr);
+  gap: 12px; align-items: center; padding: 12px 18px;
+}
+.thead { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); background: var(--bg); }
+.row { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; text-align: left; }
+.row:last-child { border-bottom: 0; }
+.row:hover { background: var(--bg); }
+.c { display: block; min-width: 0; overflow-wrap: anywhere; }
+.c .sub { display: block; font-size: 12.5px; color: var(--muted); font-family: var(--font-sans); }
+.c.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.nm { display: block; font-weight: 600; }
+.due-hot { color: var(--bad); }
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; }
+.pill.ok { background: var(--accent-soft); color: var(--accent); }
+.pill.bad { background: var(--bad-soft); color: var(--bad); }
+.pill.off { background: var(--off-soft); color: var(--off); }
+.empty { padding: 40px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.empty h2 { font-size: 20px; }
+.empty p { margin: 0; max-width: 46ch; color: var(--muted); }
+.empty .btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.note-line { color: var(--muted); font-size: 13px; }
+
+@media (max-width: 720px) {
+  .thead { display: none; }
+  .row { grid-template-columns: 1fr 1fr; gap: 10px 14px; padding: 14px 16px; }
+  .c-name { grid-column: 1 / -1; }
+  .c[data-label]::before {
+    content: attr(data-label); display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--muted); font-family: var(--font-sans); margin-bottom: 2px;
+  }
+  .top h1 { font-size: 26px; }
+}
+
+/* slide-over panel */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; }
+.panel {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(480px, 100%);
+  background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto;
+  padding-top: calc(18px + env(safe-area-inset-top, 0px));
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  padding-left: max(18px, env(safe-area-inset-left, 0px));
+  padding-right: max(18px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel { animation: slide 160ms ease-out; }
+  @keyframes slide { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+.p-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+.p-head h2 { font-size: 22px; font-weight: 600; }
+.p-head .sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.x { border: 1px solid var(--line); background: transparent; border-radius: 6px; width: 36px; height: 36px; font-size: 18px; line-height: 1; flex: none; }
+.sec { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; }
+.sec h3 { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+dl.fig-list { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 7px 14px; }
+dl.fig-list dt { color: var(--muted); }
+dl.fig-list dd { margin: 0; font-family: var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+dl.fig-list .strong { color: var(--ink); font-weight: 600; }
+dl.fig-list .total { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 2px; font-size: 17px; }
+.rate-line { background: var(--bg); border-radius: 6px; padding: 10px 12px; font-size: 13.5px; margin-bottom: 14px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.two > *, .stack > * { min-width: 0; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); font-weight: 500; }
+label.f input, label.f select {
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 9px 11px; font-size: 15px; width: 100%; min-width: 0;
+}
+label.f input[type="number"], label.f input[type="date"] { font-family: var(--font-mono); }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg label { display: block; position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.seg span { display: block; text-align: center; padding: 9px 10px; font-weight: 500; color: var(--muted); background: var(--bg); }
+.seg input:checked + span { background: var(--accent); color: var(--accent-ink); }
+.seg input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: -3px; }
+.err { color: var(--bad); font-size: 13px; min-height: 1em; }
+.preview { font-size: 13.5px; color: var(--accent); min-height: 1.3em; }
+.hist { list-style: none; margin: 0; padding: 0; }
+.hist li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.hist li:last-child { border-bottom: 0; }
+.hist .d { color: var(--muted); font-size: 13px; }
+.hist .t { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+.hist .t.interest { background: var(--accent-soft); color: var(--accent); }
+.hist .t.principal { background: var(--warn-soft); color: var(--warn); }
+.hist .a { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.p-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.remind { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 18px 6px; }
+.remind-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding-bottom: 8px; }
+.remind-head h2 { font-size: 16px; font-weight: 600; }
+.rem { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.rem .amt { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-weight: 500; }
+.rem .when { display: block; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+.rem .when.late { color: var(--bad); }
+.rem-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.linkbtn { border: 0; background: none; padding: 0; font-weight: 600; text-align: left; }
+.linkbtn:hover { text-decoration: underline; }
+a.btn { text-decoration: none; color: inherit; display: inline-block; }
+.rem-none { padding: 10px 0 12px; border-top: 1px solid var(--line); color: var(--muted); }
+@media (max-width: 720px) { .rem { grid-template-columns: minmax(0, 1fr) auto; } .rem-btns { grid-column: 1 / -1; } }
+.toast {
+  position: fixed; z-index: 40; left: 50%; transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px);
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 6px; font-size: 14px;
+}
+</style>
+
+<div class="shell">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Finance agency</div>
+      <h1>Loan ledger</h1>
+      <div class="asof" id="asof"></div>
+    </div>
+    <div class="top-actions">
+      <button type="button" class="btn" id="exportBtn" hidden>Export CSV</button>
+      <button type="button" class="btn primary" id="newBtn">New loan</button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+  <section class="summary" id="summary" aria-label="Totals"></section>
+  <section class="remind" id="remind" aria-label="Follow up" hidden></section>
+
+  <div class="toolbar">
+    <div class="search"><input id="search" type="search" placeholder="Search by name, phone or place" aria-label="Search loans"></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="ledger" id="ledger"></div>
+  <div class="note-line" id="exampleNote" hidden></div>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="Loan details" hidden>
+  <div id="pbody"></div>
+</aside>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s) { return document.querySelector(s); };
+  var esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  };
+  var nf = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+  var inr = function (n) { return "\u20B9" + nf.format(Math.round(n)); };
+  var pad = function (n) { return String(n).padStart(2, "0"); };
+  var ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+  function isoOffset(daysBack) {
+    var d = new Date();
+    d.setDate(d.getDate() - daysBack);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  var todayISO = function () { return isoOffset(0); };
+  function dayNum(iso) {
+    var p = iso.split("-").map(Number);
+    return Date.UTC(p[0], p[1] - 1, p[2]) / 864e5;
+  }
+  function fmtDate(iso) {
+    var p = iso.split("-").map(Number);
+    return new Date(Date.UTC(p[0], p[1] - 1, p[2])).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
+  function uid(prefix) { return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  /* ---------- state and storage ---------- */
+  var state = { ready: false, slow: false, mode: "wait", filter: "all", q: "", panel: null };
+  var loans = [];
+  var db = null, dl = null;
+  var LKEY = "loan-ledger-v1";
+
+  function norm(raw, id) {
+    var l = raw || {};
+    var pays = Array.isArray(l.payments) ? l.payments : [];
+    return {
+      id: String(id || l.id || uid("l")),
+      name: String(l.name || "Unnamed"),
+      phone: String(l.phone || ""),
+      place: String(l.place || ""),
+      note: String(l.note || ""),
+      principal: Math.max(0, Number(l.principal) || 0),
+      rate: Math.max(0, Number(l.rate) || 0),
+      period: l.period === "year" ? "year" : "month",
+      start: ISO.test(l.start) ? l.start : todayISO(),
+      closed: !!l.closed,
+      ex: !!l.ex,
+      createdAt: Number(l.createdAt) || 0,
+      payments: pays.filter(function (p) {
+        return p && ISO.test(p.date) && Number(p.amount) > 0 && (p.type === "interest" || p.type === "principal");
+      }).map(function (p) {
+        return { id: String(p.id || uid("p")), type: p.type, amount: Number(p.amount), date: p.date };
+      })
+    };
+  }
+  function localLoad() {
+    try { return (JSON.parse(localStorage.getItem(LKEY) || "[]") || []).map(function (x) { return norm(x); }); } catch (e) { return []; }
+  }
+  function localSave() { try { localStorage.setItem(LKEY, JSON.stringify(loans)); } catch (e) {} }
+  function body(l) {
+    return { name: l.name, phone: l.phone, place: l.place, note: l.note, principal: l.principal, rate: l.rate, period: l.period,
+      start: l.start, closed: l.closed, ex: l.ex, createdAt: l.createdAt, payments: l.payments };
+  }
+  function find(id) { return loans.filter(function (l) { return l.id === id; })[0] || null; }
+
+  async function resync() {
+    if (!db) return;
+    try {
+      var s = await db.collection("loans").get();
+      loans = s.docs.map(function (d) { return norm(d.data(), d.id); });
+      render(); refreshDetail();
+    } catch (e) {}
+  }
+  async function persist(l) {
+    var i = loans.findIndex(function (x) { return x.id === l.id; });
+    if (i >= 0) loans[i] = l; else loans.push(l);
+    render(); refreshDetail();
+    if (db) {
+      try { await db.doc("loans/" + l.id).set(body(l)); }
+      catch (e) { toast("Could not save. Only the owner or an editor can change this ledger."); resync(); }
+    } else { localSave(); }
+  }
+  async function removeLoan(id) {
+    loans = loans.filter(function (x) { return x.id !== id; });
+    render();
+    if (db) {
+      try { await db.doc("loans/" + id).delete(); }
+      catch (e) { toast("Could not delete. Only the owner or an editor can change this ledger."); resync(); }
+    } else { localSave(); }
+  }
+
+  /* ---------- interest maths ---------- */
+  /* Simple interest, charged per day on the principal still outstanding. A month counts as 30 days, a year as 365. */
+  function calc(l, asOf) {
+    var dr = l.period === "year" ? l.rate / 100 / 365 : l.rate / 100 / 30;
+    var start = dayNum(l.start), end = dayNum(asOf);
+    var prin = l.payments.filter(function (p) { return p.type === "principal"; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    var out = l.principal, cur = start, acc = 0, repaid = 0;
+    for (var i = 0; i < prin.length; i++) {
+      var d = Math.max(dayNum(prin[i].date), start);
+      if (d > end) break;
+      acc += out * dr * Math.max(0, d - cur);
+      var amt = Math.min(prin[i].amount, out);
+      out -= amt; repaid += amt; cur = Math.max(cur, d);
+    }
+    acc += out * dr * Math.max(0, end - cur);
+    var paidInt = l.payments.filter(function (p) { return p.type === "interest"; })
+      .reduce(function (s, p) { return s + p.amount; }, 0);
+    var due = Math.max(0, acc - paidInt);
+    var monthly = out * (l.period === "year" ? l.rate / 100 / 12 : l.rate / 100);
+    var settled = out < 0.5 && due < 0.5;
+    var closed = l.closed || settled;
+    var overdue = !closed && due > monthly + 0.5;
+    return { out: out, repaid: repaid, acc: acc, paidInt: paidInt, due: due, monthly: monthly, total: out + due, closed: closed, overdue: overdue };
+  }
+  function status(c) {
+    return c.closed ? ["Closed", "off"] : c.overdue ? ["Overdue", "bad"] : ["Active", "ok"];
+  }
+  function rateText(l) { return l.rate + "% a " + (l.period === "year" ? "year" : "month"); }
+  function rateSub(l) { return "\u20B9" + l.rate + " per \u20B9100 a " + (l.period === "year" ? "year" : "month"); }
+
+  /* ---------- toast ---------- */
+  var toastTimer;
+  function toast(msg) {
+    var t = $("#toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 4200);
+  }
+
+  /* ---------- main render ---------- */
+  function render() {
+    var today = todayISO();
+    $("#asof").textContent = "Interest calculated up to " + fmtDate(today);
+    var rows = loans.map(function (l) { return { l: l, c: calc(l, today) }; });
+    var live = rows.filter(function (r) { return !r.c.closed; });
+    var sum = function (arr, f) { return arr.reduce(function (s, r) { return s + f(r); }, 0); };
+    var overdueN = live.filter(function (r) { return r.c.overdue; }).length;
+
+    var cell = function (label, val, hint, cls) {
+      return '<div class="cell"><div class="lbl">' + label + '</div><div class="fig ' + (cls || "") + '">' + val + '</div><div class="hint">' + hint + "</div></div>";
+    };
+    $("#summary").innerHTML =
+      cell("Out on loan", inr(sum(live, function (r) { return r.c.out; })), live.length + " active loan" + (live.length === 1 ? "" : "s")) +
+      cell("Interest due now", inr(sum(live, function (r) { return r.c.due; })), overdueN + " overdue", overdueN ? "warn" : "") +
+      cell("Interest collected", inr(sum(rows, function (r) { return r.c.paidInt; })), "all loans, to date", "good") +
+      cell("Expected each month", inr(sum(live, function (r) { return r.c.monthly; })), "at current rates");
+
+    renderReminders(rows, today);
+    var counts = { all: rows.length, active: rows.filter(function (r) { return !r.c.closed; }).length, overdue: overdueN, closed: rows.filter(function (r) { return r.c.closed; }).length };
+    $("#chips").innerHTML = [["all", "All"], ["active", "Active"], ["overdue", "Overdue"], ["closed", "Closed"]].map(function (f) {
+      return '<button type="button" class="chip" data-act="filter" data-f="' + f[0] + '" aria-pressed="' + (state.filter === f[0]) + '">' + f[1] + "<b>" + counts[f[0]] + "</b></button>";
+    }).join("");
+
+    var q = state.q.trim().toLowerCase();
+    var shown = rows.filter(function (r) {
+      if (state.filter === "active" && r.c.closed) return false;
+      if (state.filter === "overdue" && !r.c.overdue) return false;
+      if (state.filter === "closed" && !r.c.closed) return false;
+      if (!q) return true;
+      return (r.l.name + " " + r.l.phone + " " + r.l.place).toLowerCase().indexOf(q) >= 0;
+    }).sort(function (a, b) {
+      var rank = function (r) { return r.c.closed ? 2 : r.c.overdue ? 0 : 1; };
+      return rank(a) - rank(b) || b.c.due - a.c.due || a.l.name.localeCompare(b.l.name);
+    });
+
+    var el = $("#ledger");
+    if (!state.ready) {
+      el.innerHTML = '<div class="empty"><p>' + (state.slow ? "Saved loans can't be reached yet. This page keeps trying." : "Loading your ledger\u2026") + "</p></div>";
+    } else if (!loans.length) {
+      el.innerHTML = '<div class="empty"><h2>No loans recorded yet</h2><p>Add the first loan with the amount, the interest rate (for example 2% or 3% a month) and the start date. Payments you record afterwards update the interest due.</p>' +
+        '<div class="btns"><button type="button" class="btn primary" data-act="new">Add first loan</button><button type="button" class="btn" data-act="examples">Load example data</button></div></div>';
+    } else if (!shown.length) {
+      el.innerHTML = '<div class="empty"><p>No loans match this filter.</p></div>';
+    } else {
+      el.innerHTML = '<div class="thead" aria-hidden="true"><span>Borrower</span><span>Principal out</span><span>Rate</span><span>Interest due</span><span>To settle</span><span>Status</span></div>' +
+        shown.map(function (r) {
+          var l = r.l, c = r.c, st = status(c);
+          var sub = [l.place || l.phone, "since " + fmtDate(l.start)].filter(Boolean).join(" \u00B7 ");
+          return '<button type="button" class="row" data-act="open" data-id="' + esc(l.id) + '">' +
+            '<span class="c c-name"><span class="nm">' + esc(l.name) + '</span><span class="sub">' + esc(sub) + "</span></span>" +
+            '<span class="c mono" data-label="Principal out">' + inr(c.out) + '<span class="sub">of ' + inr(l.principal) + " lent</span></span>" +
+            '<span class="c" data-label="Rate">' + esc(rateText(l)) + '<span class="sub">' + esc(rateSub(l)) + "</span></span>" +
+            '<span class="c mono ' + (c.overdue ? "due-hot" : "") + '" data-label="Interest due">' + inr(c.due) + "</span>" +
+            '<span class="c mono" data-label="To settle">' + inr(c.total) + "</span>" +
+            '<span class="c" data-label="Status"><span class="pill ' + st[1] + '">' + st[0] + "</span></span></button>";
+        }).join("");
+    }
+
+    var banner = $("#banner");
+    if (state.mode === "local") { banner.hidden = false; banner.textContent = "Saved in this browser only. Open the published page while signed in to keep the ledger on every device."; }
+    else banner.hidden = true;
+    var exN = loans.filter(function (l) { return l.ex; }).length;
+    var en = $("#exampleNote");
+    en.hidden = !exN;
+    en.innerHTML = exN ? 'Rows marked "(example)" are sample data. <button type="button" class="btn link small" data-act="rmexamples">Remove examples</button>' : "";
+    $("#exportBtn").hidden = !dl || !loans.length;
+  }
+
+  /* ---------- reminders ---------- */
+  /* Next interest is due 30 days after the last interest payment, or after the start date if none was paid. */
+  function addDays(iso, n) {
+    var t = new Date(dayNum(iso) * 864e5 + n * 864e5);
+    return t.getUTCFullYear() + "-" + pad(t.getUTCMonth() + 1) + "-" + pad(t.getUTCDate());
+  }
+  function nextDue(l) {
+    var d = l.start;
+    l.payments.forEach(function (p) { if (p.type === "interest" && p.date > d) d = p.date; });
+    return addDays(d, 30);
+  }
+  function askAmount(l, c, today) {
+    return nextDue(l) <= today ? c.due : c.monthly;
+  }
+  function reminderText(l, amt) {
+    var nm = l.name.replace(/\s*\(example\)$/, "");
+    return "Hello " + nm + ", this is a reminder that interest of " + inr(amt) + " is due on your loan of " + inr(l.principal) +
+      " (" + rateText(l) + "). Please pay at your earliest. Thank you.";
+  }
+  function waLink(l, text) {
+    var d = l.phone.replace(/\D/g, "");
+    if (d.length === 10) d = "91" + d;
+    else if (!(d.length === 12 && d.indexOf("91") === 0)) return "";
+    return "https://wa.me/" + d + "?text=" + encodeURIComponent(text);
+  }
+  function renderReminders(rows, today) {
+    var el = $("#remind");
+    if (!state.ready || !rows.length) { el.hidden = true; return; }
+    var tn = dayNum(today);
+    var items = rows.filter(function (r) { return !r.c.closed && r.c.out >= 0.5; })
+      .map(function (r) { return { l: r.l, c: r.c, nd: nextDue(r.l) }; })
+      .filter(function (x) { return dayNum(x.nd) <= tn + 7 && askAmount(x.l, x.c, today) >= 1; })
+      .sort(function (a, b) { return a.nd < b.nd ? -1 : a.nd > b.nd ? 1 : 0; });
+    var head = '<div class="remind-head"><h2>Follow up this week</h2><span class="note-line">Interest due in the next 7 days or already late. Due date is 30 days after the last interest payment.</span></div>';
+    if (!items.length) { el.innerHTML = head + '<div class="rem-none">No interest to collect in the next 7 days.</div>'; el.hidden = false; return; }
+    el.innerHTML = head + items.map(function (x) {
+      var days = dayNum(x.nd) - tn, amt = askAmount(x.l, x.c, today);
+      var when = days < 0 ? Math.abs(days) + " day" + (Math.abs(days) === 1 ? "" : "s") + " late" : days === 0 ? "Due today" : "Due in " + days + " day" + (days === 1 ? "" : "s") + " (" + fmtDate(x.nd) + ")";
+      var wa = waLink(x.l, reminderText(x.l, amt));
+      return '<div class="rem"><div><button type="button" class="linkbtn" data-act="open" data-id="' + esc(x.l.id) + '">' + esc(x.l.name) + "</button>" +
+        '<span class="when ' + (days < 0 ? "late" : "") + '">' + esc(when + (x.l.phone ? " \u00B7 " + x.l.phone : "")) + "</span></div>" +
+        '<div class="amt">' + inr(amt) + "</div>" +
+        '<div class="rem-btns"><button type="button" class="btn small" data-act="copymsg" data-id="' + esc(x.l.id) + '">Copy message</button>' +
+        (wa ? '<a class="btn small" href="' + esc(wa) + '" target="_blank" rel="noopener noreferrer">WhatsApp</a>' : "") + "</div></div>";
+    }).join("");
+    el.hidden = false;
+  }
+  function fallbackCopy(s) {
+    var ta = document.createElement("textarea");
+    ta.value = s; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove();
+    toast(ok ? "Message copied." : "Copy is not available here. Message: " + s);
+  }
+  function copyText(s) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(s).then(function () { toast("Message copied."); }, function () { fallbackCopy(s); });
+    } else fallbackCopy(s);
+  }
+
+  /* ---------- panel ---------- */
+  var panel = $("#panel"), pbody = $("#pbody"), scrim = $("#scrim"), lastFocus = null;
+
+  function openPanel(view, id) {
+    lastFocus = document.activeElement;
+    state.panel = { view: view, id: id || null };
+    if (view === "detail") pbody.innerHTML = detailHTML(id);
+    else pbody.innerHTML = formHTML(view === "edit" ? find(id) : null);
+    scrim.hidden = false; panel.hidden = false; panel.scrollTop = 0;
+    if (view === "detail") refreshDetail(); else updatePreview();
+    var f = pbody.querySelector("input, select, button");
+    if (f) f.focus({ preventScroll: true });
+  }
+  function closePanel() {
+    state.panel = null; panel.hidden = true; scrim.hidden = true; pbody.innerHTML = "";
+    if (lastFocus && lastFocus.focus) { try { lastFocus.focus(); } catch (e) {} }
+  }
+
+  function formHTML(l) {
+    var v = l || { name: "", phone: "", place: "", note: "", principal: "", rate: "", period: "month", start: todayISO() };
+    var edit = !!l;
+    return '<form id="loanForm" class="stack" data-edit="' + (edit ? esc(l.id) : "") + '" novalidate>' +
+      '<div class="p-head"><div><h2>' + (edit ? "Edit loan" : "New loan") + '</h2><div class="sub">' + (edit ? "Changes apply to the whole loan, including past interest." : "Interest starts counting from the start date.") + '</div></div><button type="button" class="x" data-act="close" aria-label="Close">\u00D7</button></div>' +
+      '<label class="f">Borrower name<input id="f-name" type="text" autocomplete="off" value="' + esc(v.name) + '" required></label>' +
+      '<div class="two"><label class="f">Phone<input id="f-phone" type="tel" inputmode="tel" autocomplete="off" value="' + esc(v.phone) + '"></label>' +
+      '<label class="f">Place<input id="f-place" type="text" autocomplete="off" value="' + esc(v.place) + '"></label></div>' +
+      '<div class="two"><label class="f">Amount lent (\u20B9)<input id="f-amount" type="number" inputmode="decimal" min="1" step="any" value="' + esc(v.principal) + '" required></label>' +
+      '<label class="f">Start date<input id="f-start" type="date" max="' + todayISO() + '" value="' + esc(v.start) + '" required></label></div>' +
+      '<div class="two"><label class="f">Interest rate (%)<input id="f-rate" type="number" inputmode="decimal" min="0" step="any" placeholder="2 or 3" value="' + esc(v.rate) + '" required></label>' +
+      '<label class="f">Charged<select id="f-period"><option value="month"' + (v.period === "month" ? " selected" : "") + '>per month</option><option value="year"' + (v.period === "year" ? " selected" : "") + '>per year</option></select></label></div>' +
+      '<div class="preview" id="f-preview"></div>' +
+      '<label class="f">Pledge or note (optional)<input id="f-note" type="text" autocomplete="off" placeholder="Gold chain 10 g, guarantor, due date" value="' + esc(v.note) + '"></label>' +
+      '<div class="err" id="formErr" role="alert"></div>' +
+      '<div class="p-actions"><button type="submit" class="btn primary">' + (edit ? "Save changes" : "Add loan") + '</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>';
+  }
+  function updatePreview() {
+    var a = $("#f-amount"), r = $("#f-rate"), p = $("#f-period"), out = $("#f-preview");
+    if (!a || !out) return;
+    var amt = parseFloat(a.value), rate = parseFloat(r.value);
+    if (!(amt > 0) || !(rate >= 0) || r.value === "") { out.textContent = ""; return; }
+    var perMonth = p.value === "year" ? amt * rate / 100 / 12 : amt * rate / 100;
+    out.textContent = "Interest about " + inr(perMonth) + " a month, " + inr(perMonth / 30) + " a day.";
+  }
+
+  function detailHTML(id) {
+    if (!find(id)) return "<p>This loan no longer exists.</p>";
+    return '<div class="p-head" id="dHead"></div>' +
+      '<div id="dFigures"></div>' +
+      '<div class="sec"><h3>Record a payment</h3>' +
+      '<form id="payForm" class="stack" novalidate>' +
+      '<div class="seg" role="radiogroup" aria-label="Payment type"><label><input type="radio" name="ptype" value="interest" checked><span>Interest</span></label><label><input type="radio" name="ptype" value="principal"><span>Principal</span></label></div>' +
+      '<div class="two"><label class="f">Amount (\u20B9)<input id="p-amt" type="number" inputmode="decimal" min="1" step="any"></label>' +
+      '<label class="f">Date<input id="p-date" type="date" max="' + todayISO() + '" value="' + todayISO() + '"></label></div>' +
+      '<div class="err" id="payErr" role="alert"></div>' +
+      '<div class="p-actions"><button type="submit" class="btn primary">Record payment</button><span id="quick"></span></div></form></div>' +
+      '<div class="sec"><h3>Payment history</h3><div id="dHistory"></div></div>' +
+      '<div class="sec"><div class="p-actions" id="dActions"></div></div>';
+  }
+  function refreshDetail() {
+    var p = state.panel;
+    if (!p || p.view !== "detail") return;
+    var l = find(p.id);
+    if (!l) { closePanel(); return; }
+    var c = calc(l, todayISO()), st = status(c);
+    var sub = [l.phone, l.place].filter(Boolean).join(" \u00B7 ");
+    $("#dHead").innerHTML = '<div><h2>' + esc(l.name) + ' <span class="pill ' + st[1] + '">' + st[0] + "</span></h2>" +
+      '<div class="sub">' + esc(sub ? sub + " \u00B7 " : "") + "lent on " + fmtDate(l.start) + '</div></div><button type="button" class="x" data-act="close" aria-label="Close">\u00D7</button>';
+    $("#dFigures").innerHTML =
+      '<div class="rate-line"><b>' + esc(rateText(l)) + "</b> (" + esc(rateSub(l)) + "). About " + inr(c.monthly) + " a month on the principal still out." +
+      (c.closed ? "" : "<br>Next interest due: " + fmtDate(nextDue(l))) +
+      (l.note ? "<br>Pledge or note: " + esc(l.note) : "") + "</div>" +
+      '<dl class="fig-list">' +
+      "<dt>Principal lent</dt><dd>" + inr(l.principal) + "</dd>" +
+      "<dt>Principal repaid</dt><dd>" + inr(c.repaid) + "</dd>" +
+      '<dt class="strong">Principal outstanding</dt><dd class="strong">' + inr(c.out) + "</dd>" +
+      "<dt>Interest so far</dt><dd>" + inr(c.acc) + "</dd>" +
+      "<dt>Interest paid</dt><dd>" + inr(c.paidInt) + "</dd>" +
+      '<dt class="strong">Interest due</dt><dd class="strong ' + (c.overdue ? "due-hot" : "") + '">' + inr(c.due) + "</dd>" +
+      '<dt class="strong total">To settle today</dt><dd class="strong total">' + inr(c.total) + "</dd></dl>";
+    $("#quick").innerHTML = c.due >= 1 ? '<button type="button" class="btn small" data-act="fillint" data-v="' + Math.round(c.due) + '">Fill interest due ' + inr(c.due) + "</button>" : "";
+    var hist = l.payments.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; });
+    $("#dHistory").innerHTML = hist.length ? '<ul class="hist">' + hist.map(function (x) {
+      return '<li><span><span class="d">' + fmtDate(x.date) + '</span><span class="t ' + x.type + '">' + (x.type === "interest" ? "Interest" : "Principal") + '</span></span><span class="a">' + inr(x.amount) +
+        '</span><button type="button" class="btn small" data-act="delpay" data-pid="' + esc(x.id) + '" aria-label="Remove payment of ' + inr(x.amount) + '">Remove</button></li>';
+    }).join("") + "</ul>" : '<div class="note-line">No payments recorded yet.</div>';
+    $("#dActions").innerHTML = '<button type="button" class="btn small" data-act="edit">Edit details</button>' +
+      '<button type="button" class="btn small" data-act="toggleclose">' + (l.closed ? "Reopen loan" : "Mark as closed") + "</button>" +
+      '<button type="button" class="btn small danger" data-act="delloan">Delete loan</button>';
+  }
+
+  /* ---------- form submits ---------- */
+  function submitLoan(form) {
+    var err = $("#formErr");
+    var name = $("#f-name").value.trim(), amt = parseFloat($("#f-amount").value), rate = parseFloat($("#f-rate").value);
+    var start = $("#f-start").value;
+    if (!name) { err.textContent = "Enter the borrower's name."; return; }
+    if (!(amt > 0)) { err.textContent = "Enter the amount lent."; return; }
+    if (!(rate >= 0) || $("#f-rate").value === "") { err.textContent = "Enter the interest rate, for example 2 or 3."; return; }
+    if (!ISO.test(start)) { err.textContent = "Choose the start date."; return; }
+    if (start > todayISO()) { err.textContent = "The start date cannot be in the future."; return; }
+    var editId = form.getAttribute("data-edit");
+    var old = editId ? find(editId) : null;
+    var l = norm({
+      name: name, phone: $("#f-phone").value.trim(), place: $("#f-place").value.trim(), note: $("#f-note").value.trim(),
+      principal: amt, rate: rate, period: $("#f-period").value, start: start,
+      closed: old ? old.closed : false, ex: old ? old.ex : false, createdAt: old ? old.createdAt : Date.now(),
+      payments: old ? old.payments : []
+    }, old ? old.id : uid("l"));
+    persist(l);
+    openPanel("detail", l.id);
+    toast(old ? "Loan updated." : "Loan added.");
+  }
+  function submitPayment() {
+    var l = find(state.panel && state.panel.id); if (!l) return;
+    var err = $("#payErr");
+    var type = (document.querySelector('input[name="ptype"]:checked') || {}).value;
+    var amt = parseFloat($("#p-amt").value), date = $("#p-date").value;
+    if (!(amt > 0)) { err.textContent = "Enter the amount received."; return; }
+    if (!ISO.test(date)) { err.textContent = "Choose the payment date."; return; }
+    if (date > todayISO()) { err.textContent = "The payment date cannot be in the future."; return; }
+    if (date < l.start) { err.textContent = "That date is before the loan started on " + fmtDate(l.start) + "."; return; }
+    var c = calc(l, todayISO());
+    if (type === "principal" && amt > c.out + 0.5) { err.textContent = "That is more than the " + inr(c.out) + " principal outstanding."; return; }
+    err.textContent = "";
+    var next = norm(body(l), l.id);
+    next.payments = l.payments.concat([{ id: uid("p"), type: type, amount: amt, date: date }]);
+    persist(next);
+    $("#p-amt").value = "";
+    toast((type === "interest" ? "Interest" : "Principal") + " payment of " + inr(amt) + " recorded.");
+  }
+
+  /* ---------- example data ---------- */
+  async function loadExamples() {
+    var P = function (t, a, d) { return { id: uid("p"), type: t, amount: a, date: isoOffset(d) }; };
+    var ex = [
+      { name: "Murugan (example)", place: "Example", note: "Gold chain, 10 g", principal: 50000, rate: 2, period: "month", start: isoOffset(110),
+        payments: [P("interest", 1000, 80), P("interest", 1000, 50), P("interest", 1000, 20)] },
+      { name: "Selvi (example)", place: "Example", principal: 20000, rate: 3, period: "month", start: isoOffset(95), payments: [] },
+      { name: "Karthik (example)", place: "Example", principal: 100000, rate: 2, period: "month", start: isoOffset(200),
+        payments: [P("interest", 2000, 170), P("interest", 2000, 140), P("interest", 2000, 110), P("interest", 2000, 80), P("principal", 30000, 60), P("interest", 1400, 30)] },
+      { name: "Lakshmi (example)", place: "Example", principal: 15000, rate: 24, period: "year", start: isoOffset(40), payments: [P("interest", 300, 10)] }
+    ];
+    for (var i = 0; i < ex.length; i++) {
+      ex[i].ex = true; ex[i].createdAt = Date.now() + i;
+      await persist(norm(ex[i], uid("l")));
+    }
+    toast("Example loans added. Remove them any time.");
+  }
+
+  /* ---------- export ---------- */
+  function csvCell(v) {
+    var s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  async function exportCsv() {
+    var today = todayISO();
+    var head = ["Borrower", "Phone", "Place", "Start date", "Rate %", "Charged", "Principal lent", "Principal outstanding", "Interest so far", "Interest paid", "Interest due", "To settle", "Status", "Pledge or note"];
+    var r2 = function (n) { return (Math.round(n * 100) / 100).toFixed(2); };
+    var lines = [head.map(csvCell).join(",")];
+    loans.forEach(function (l) {
+      var c = calc(l, today);
+      lines.push([l.name, l.phone, l.place, l.start, l.rate, l.period === "year" ? "per year" : "per month", r2(l.principal), r2(c.out), r2(c.acc), r2(c.paidInt), r2(c.due), r2(c.total), status(c)[0], l.note].map(csvCell).join(","));
+    });
+    try { await dl.save({ filename: "loan-ledger-" + today + ".csv", data: lines.join("\n") }); toast("Ledger exported."); }
+    catch (e) { if (!e || e.code !== "declined") toast("Could not save the file here."); }
+  }
+
+  /* ---------- events ---------- */
+  var armed = null;
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("[data-act]");
+    if (!t) return;
+    var act = t.getAttribute("data-act");
+    var cur = state.panel && find(state.panel.id);
+    if (act === "open") openPanel("detail", t.getAttribute("data-id"));
+    else if (act === "new") openPanel("new");
+    else if (act === "close") closePanel();
+    else if (act === "filter") { state.filter = t.getAttribute("data-f"); render(); }
+    else if (act === "examples") loadExamples();
+    else if (act === "rmexamples") {
+      var ids = loans.filter(function (l) { return l.ex; }).map(function (l) { return l.id; });
+      ids.forEach(function (id) { removeLoan(id); });
+      toast("Examples removed.");
+    }
+    else if (act === "copymsg") {
+      var rl = find(t.getAttribute("data-id"));
+      if (rl) copyText(reminderText(rl, askAmount(rl, calc(rl, todayISO()), todayISO())));
+    }
+    else if (act === "edit" && cur) openPanel("edit", cur.id);
+    else if (act === "fillint") { $("#p-amt").value = t.getAttribute("data-v"); document.querySelector('input[name="ptype"][value="interest"]').checked = true; $("#p-amt").focus(); }
+    else if (act === "delpay" && cur) {
+      var pid = t.getAttribute("data-pid");
+      var n = norm(body(cur), cur.id);
+      n.payments = cur.payments.filter(function (x) { return x.id !== pid; });
+      persist(n); toast("Payment removed.");
+    }
+    else if (act === "toggleclose" && cur) {
+      var n2 = norm(body(cur), cur.id); n2.closed = !cur.closed; persist(n2);
+    }
+    else if (act === "delloan" && cur) {
+      if (armed === cur.id) { armed = null; var id2 = cur.id; closePanel(); removeLoan(id2); toast("Loan deleted."); }
+      else {
+        armed = cur.id; t.textContent = "Tap again to delete";
+        setTimeout(function () { if (armed === cur.id) { armed = null; if (t.isConnected) t.textContent = "Delete loan"; } }, 4000);
+      }
+    }
+  });
+  scrim.addEventListener("click", closePanel);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && state.panel) closePanel(); });
+  document.addEventListener("submit", function (e) {
+    e.preventDefault();
+    if (e.target.id === "loanForm") submitLoan(e.target);
+    else if (e.target.id === "payForm") submitPayment();
+  });
+  pbody.addEventListener("input", function (e) {
+    if (e.target.closest("#loanForm")) { updatePreview(); var er = $("#formErr"); if (er) er.textContent = ""; }
+    if (e.target.closest("#payForm")) { var pe = $("#payErr"); if (pe) pe.textContent = ""; }
+  });
+  $("#newBtn").addEventListener("click", function () { openPanel("new"); });
+  $("#exportBtn").addEventListener("click", exportCsv);
+  $("#search").addEventListener("input", function (e) { state.q = e.target.value; render(); });
+
+  /* ---------- start ---------- */
+  render();
+  (async function init() {
+    var timer = setTimeout(function () { if (!state.ready) { state.slow = true; render(); } }, 10000);
+    var c = null;
+    try { c = window.claude; } catch (e) {}
+    var get = function (name) {
+      try { return c && c.use ? Promise.resolve(c.use(name)).catch(function () { return null; }) : Promise.resolve(null); }
+      catch (e) { return Promise.resolve(null); }
+    };
+    var res = await Promise.all([get("db"), get("downloads")]);
+    db = res[0]; dl = res[1];
+    if (!db) {
+      clearTimeout(timer);
+      state.mode = "local"; state.ready = true; loans = localLoad(); render(); return;
+    }
+    state.mode = "db";
+    db.collection("loans").onSnapshot(function (snap) {
+      clearTimeout(timer);
+      loans = snap.docs.map(function (d) { return norm(d.data(), d.id); });
+      if (!snap.metadata.fromCache || snap.size) state.ready = true;
+      state.slow = false;
+      render(); refreshDetail();
+    }, function () {
+      clearTimeout(timer); state.ready = true; render();
+      toast("Could not reach the saved ledger.");
+    });
+  })();
+})();
+</script>
