@@ -51,6 +51,7 @@ nav a[aria-current="page"]{color:var(--ink);font-weight:700}
 nav a.add b{background:var(--ink);color:var(--on);width:44px;margin:0 auto;border-radius:12px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(78px + env(safe-area-inset-bottom,0px));max-width:480px;margin:0 auto;background:var(--fg);color:var(--bg);border-radius:12px;padding:8px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;z-index:6}
 #toast button{background:none;color:inherit;border-color:currentColor}
+a.link{display:inline-block;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:var(--ink);text-decoration:none;font-weight:600}
 #policy p,#policy h3{margin-top:10px}
 </style>
 </head>
@@ -65,6 +66,7 @@ nav a.add b{background:var(--ink);color:var(--on);width:44px;margin:0 auto;borde
 <section><div class="mute">Left this month</div><div class="big" id="net">₹0</div>
 <div class="row" style="justify-content:flex-start;gap:20px"><span>Income <b class="in" id="inc">₹0</b></span><span>Spent <b class="out" id="exp">₹0</b></span></div>
 <div class="mute" id="after"></div><p id="daily"></p></section>
+<section id="alertBox" role="status" hidden><h2>Alerts</h2><ul id="alerts"></ul></section>
 <section id="dueBox"><h2>Bills to pay</h2><ul id="due"></ul></section>
 <section><h2>Where the money went</h2><ul id="cats"></ul></section>
 <section><h2>Last 6 months</h2><div id="trend"></div><div class="mute">Left bar is income, right bar is spending.</div></section>
@@ -103,6 +105,12 @@ nav a.add b{background:var(--ink);color:var(--on);width:44px;margin:0 auto;borde
 <section><h2>Monthly budgets</h2><ul id="budgets"></ul><form id="budget" style="margin-top:8px"><select id="gCat" aria-label="Budget category"></select>
 <input id="gAmt" type="number" inputmode="decimal" min="0" placeholder="Limit ₹, 0 clears" aria-label="Monthly limit" required>
 <button class="go" disabled>Set budget</button></form></section>
+<section><h2>Reminder and spending limit</h2>
+<form id="prefs"><label class="mute">Bedtime reminder<input id="pTime" type="time" required style="width:100%"></label>
+<label class="mute">Daily spend limit ₹<input id="pLimit" type="number" inputmode="decimal" min="0" placeholder="0 = no limit" style="width:100%"></label>
+<button class="go" disabled>Save</button></form>
+<p class="mute" style="margin-block:10px">To be notified even when the app is closed, add a daily reminder to your phone's calendar:</p>
+<div class="row" style="justify-content:flex-start"><a id="gcal" class="link" target="_blank" rel="noopener">Add to Google Calendar</a><button type="button" id="ics" hidden>Calendar file (iPhone)</button></div></section>
 <section><h2>Your data</h2><div class="row" style="justify-content:flex-start">
 <button id="csv" hidden>Download for Excel (CSV)</button><button id="backup" hidden>Back up</button>
 <button id="restoreBtn" disabled>Restore backup</button><input id="file" type="file" accept=".json,application/json" hidden>
@@ -126,7 +134,7 @@ const ICON={Grocery:"🛒",Milk:"🥛",Curd:"🥣",Biscuits:"🍪",Snacks:"🥨"
 const named=c=>(ICON[c]?ICON[c]+" ":"")+c;
 const pad=n=>String(n).padStart(2,"0");
 const now=new Date(), today=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
-let month=today.slice(0,7), kind="out", cat="", tx=[], bills=[], budgets={}, store=null, downloads=null, isLocal=false;
+let month=today.slice(0,7), kind="out", cat="", tx=[], bills=[], budgets={}, prefs={time:"21:30",limit:0}, hasPrefs=false, store=null, downloads=null, isLocal=false;
 const rs=n=>(n<0?"−":"")+"₹"+Math.abs(n).toLocaleString("en-IN",{maximumFractionDigits:2});
 const shift=(m,k)=>{const[y,mm]=m.split("-").map(Number),d=new Date(y,mm-1+k,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)};
 const label=(m,o)=>new Date(m+"-01T00:00").toLocaleDateString("en-IN",o);
@@ -163,7 +171,45 @@ function billList(ul,list,paid,compact){
     pay.disabled=done;
     return row(b.name,`${b.cat}, ${status}`,rs(b.amt),"",pay,...(compact?[]:[remover(()=>store.del("setup",b.id),b.name)]))}));
 }
+const daily=t=>t.k==="out"&&!t.bill&&t.cat!=="EMI"&&t.cat!=="Rent";
+function warnings(list){
+  const m=today.slice(0,7),w=[],out=list.filter(t=>t.k==="out"),cur=out.filter(t=>t.d.startsWith(m)),spent=sum(cur),income=sum(list.filter(t=>t.k==="in"&&t.d.startsWith(m)));
+  const todays=sum(out.filter(t=>t.d===today&&daily(t)));
+  if(prefs.limit>0){if(todays>prefs.limit)w.push(["limit",`Today's spending is ${rs(todays)}, ${rs(todays-prefs.limit)} over your daily limit.`])}
+  else{const from=new Date(now);from.setDate(from.getDate()-30);const f=`${from.getFullYear()}-${pad(from.getMonth()+1)}-${pad(from.getDate())}`;
+    const past=out.filter(t=>daily(t)&&t.d>=f&&t.d<today),days=new Set(past.map(t=>t.d)).size,avg=days?sum(past)/days:0;
+    if(days>=7&&todays>500&&todays>2*avg)w.push(["usual",`Today's spending, ${rs(todays)}, is more than twice your usual day (${rs(Math.round(avg))}).`])}
+  if(income>0&&spent>income)w.push(["income",`This month you have spent ${rs(spent-income)} more than your income.`]);
+  const total=(a,g)=>sum(a.filter(t=>group(t.cat)===g)),prev=out.filter(t=>t.d.startsWith(shift(m,-1)));
+  for(const[c,g]of Object.entries(budgets)){const v=total(cur,c);if(v>g)w.push(["over-"+c,`${c} is ${rs(v-g)} over its ${rs(g)} budget.`]);else if(v>=.8*g)w.push(["near-"+c,`${c} has used ${Math.floor(v/g*100)}% of its budget.`])}
+  for(const c of new Set(cur.map(t=>group(t.cat)))){if(c==="EMI"||c==="Rent"||budgets[c])continue;const a=total(cur,c),b=total(prev,c);if(b>0&&a>1.5*b&&a-b>1000)w.push(["up-"+c,`${c} is ${rs(a-b)} higher than all of last month.`])}
+  return w;
+}
+function alerts(){
+  const t=new Date(),list=warnings(tx).map(x=>x[1]),mine=tx.filter(x=>x.d===today),late=pad(t.getHours())+":"+pad(t.getMinutes())>=prefs.time;
+  if(late&&month===today.slice(0,7))list.unshift(mine.length?`Before you sleep: ${mine.length} ${mine.length===1?"entry":"entries"} today, ${rs(sum(mine.filter(x=>x.k==="out")))} spent. Anything missing?`:"Before you sleep: you haven't added anything today.");
+  $("alerts").replaceChildren(...list.map(x=>el("li",x)));
+  $("alertBox").hidden=!list.length||month!==today.slice(0,7);
+}
+setInterval(alerts,60000);
+function reminder(){
+  const[h,m]=prefs.time.split(":").map(Number),start=new Date(now.getFullYear(),now.getMonth(),now.getDate(),h,m),end=new Date(+start+15*60000);
+  const f=d=>`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+  const link=isLocal&&location.protocol.startsWith("http")?location.href.split("#")[0]+"#add":"";
+  return{from:f(start),to:f(end),title:"Add today's spending",details:"Open Cash flow passbook and add today's expenses."+(link?" "+link:"")};
+}
+function showPrefs(){
+  if(document.activeElement!==$("pTime"))$("pTime").value=prefs.time;
+  if(document.activeElement!==$("pLimit"))$("pLimit").value=prefs.limit||"";
+  const e=reminder(),q=new URLSearchParams({action:"TEMPLATE",text:e.title,details:e.details,dates:e.from+"/"+e.to,recur:"RRULE:FREQ=DAILY",ctz:Intl.DateTimeFormat().resolvedOptions().timeZone});
+  $("gcal").href="https://calendar.google.com/calendar/render?"+q;
+}
+$("ics").onclick=()=>{const e=reminder();save("bedtime-reminder.ics",["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Cash flow passbook//EN","BEGIN:VEVENT","UID:passbook-bedtime","DTSTAMP:"+new Date().toISOString().replace(/[-:]|\.\d+/g,""),"DTSTART:"+e.from,"DTEND:"+e.to,"RRULE:FREQ=DAILY","SUMMARY:"+e.title,"DESCRIPTION:"+e.details,"BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:"+e.title,"TRIGGER:PT0M","END:VALARM","END:VEVENT","END:VCALENDAR",""].join("\r\n"))};
+$("prefs").onsubmit=async e=>{e.preventDefault();if(!store)return;const time=$("pTime").value,limit=Math.max(0,+$("pLimit").value||0);
+  if(await store.put("setup","prefs",{type:"prefs",time,limit})){document.activeElement.blur();toast("Saved. If you changed the time, add the calendar reminder again.")}};
+
 function render(){
+  alerts();showPrefs();
   $("month").textContent=label(month,{month:"short",year:"numeric"});
   const i=sum(inMonth(month,"in")),o=sum(inMonth(month,"out"));
   $("inc").textContent=rs(i);$("exp").textContent=rs(o);$("net").textContent=rs(i-o);$("net").className="big "+(i-o<0?"out":"");
@@ -244,7 +290,8 @@ $("prev").onclick=()=>{month=shift(month,-1);render()};$("next").onclick=()=>{mo
 $("find").oninput=()=>render();
 $("tx").onsubmit=async e=>{e.preventDefault();if(!store||!cat)return;const amt=+$("amt").value,d=$("date").value;if(!(amt>0)||!d)return;
   const id=uid(),name=cat;month=d.slice(0,7);
-  if(await store.put("tx",id,{k:kind,cat,amt,d,m:month,note:$("note").value.trim()})){$("amt").value="";$("note").value="";cat="";render();toast(`Saved ${rs(amt)} for ${name}`,()=>store.del("tx",id))}};
+  if(await store.put("tx",id,{k:kind,cat,amt,d,m:month,note:$("note").value.trim()})){$("amt").value="";$("note").value="";cat="";render();const had=new Set(warnings(tx.filter(t=>t.id!==id)).map(x=>x[0])),fresh=warnings([...tx.filter(t=>t.id!==id),{id,k:kind,cat:name,amt,d}]).find(x=>!had.has(x[0]));
+    toast(fresh&&kind==="out"?`Saved. ${fresh[1]}`:`Saved ${rs(amt)} for ${name}`,()=>store.del("tx",id))}};
 $("bill").onsubmit=async e=>{e.preventDefault();if(!store)return;
   if(await store.put("setup",uid(),{type:"bill",name:$("bName").value.trim(),amt:+$("bAmt").value,cat:$("bCat").value,day:+$("bDay").value})){e.target.reset();toast("Bill added")}};
 $("budget").onsubmit=async e=>{e.preventDefault();if(!store)return;const v=+$("gAmt").value,id="budget-"+$("gCat").value;
@@ -253,12 +300,13 @@ $("budget").onsubmit=async e=>{e.preventDefault();if(!store)return;const v=+$("g
 async function save(filename,data){try{await downloads.save({filename,data})}catch(e){$("dataNote").textContent="The file was not downloaded."}}
 $("csv").onclick=()=>{const q=s=>{s=String(s??"");if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
   save("cashflow.csv","\ufeffDate,Type,Category,Amount,Note\n"+[...tx].sort((a,b)=>a.d.localeCompare(b.d)).map(t=>[t.d,t.k==="in"?"Income":"Expense",t.cat,t.amt,t.note].map(q).join(",")).join("\n"))};
-const setupList=()=>[...bills,...Object.entries(budgets).map(([c,amt])=>({id:"budget-"+c,type:"budget",cat:c,amt}))];
+const setupList=()=>[...bills,...Object.entries(budgets).map(([c,amt])=>({id:"budget-"+c,type:"budget",cat:c,amt})),...(hasPrefs?[{id:"prefs",type:"prefs",...prefs}]:[])];
 $("backup").onclick=()=>save("passbook-backup.json",JSON.stringify({tx,setup:setupList()}));
 const text=(v,n=100)=>String(v??"").slice(0,n), money=v=>Number.isFinite(v)&&v>0, okId=v=>typeof v==="string"&&/^[\w ,-]{1,100}$/.test(v);
 function cleanTx(t){if(!t||!okId(t.id)||!money(t.amt)||!/^\d{4}-\d\d-\d\d$/.test(t.d)||!["in","out"].includes(t.k))return null;
   const v={k:t.k,cat:text(t.cat,60),amt:t.amt,d:t.d,m:t.d.slice(0,7),note:text(t.note)};if(okId(t.bill))v.bill=t.bill;if(t.payee)v.payee=text(t.payee,60);return[t.id,v]}
-function cleanSetup(x){if(!x||!okId(x.id)||!money(x.amt))return null;
+function cleanSetup(x){if(x&&x.type==="prefs"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time)&&x.limit>=0)return["prefs",{type:"prefs",time:x.time,limit:+x.limit}];
+  if(!x||!okId(x.id)||!money(x.amt))return null;
   if(x.type==="budget")return[x.id,{type:"budget",cat:text(x.cat,60),amt:x.amt}];
   if(x.type==="bill"&&x.day>=1&&x.day<=31)return[x.id,{type:"bill",name:text(x.name,60),cat:text(x.cat,60),amt:x.amt,day:Math.floor(x.day)}];return null}
 $("restoreBtn").onclick=()=>$("file").click();
@@ -273,7 +321,7 @@ confirmTap($("wipe"),"Tap again to delete",async()=>{
 function policy(){
   const where=isLocal?[["Where your data is stored","Entries, bills and budgets are kept in this browser's storage on this device. The app does not send them to a server. Other pages hosted at the same web address, and anyone who can use this browser, may be able to read them."],["Hosting","The company hosting this page, such as GitHub Pages, may log technical details like your IP address when the page loads. Its own privacy policy applies."]]
     :[["Where your data is stored","Entries, bills and budgets are saved to your account in this app's storage on claude.ai, run by Anthropic. Other people using the app cannot see them. Anthropic's privacy policy also applies."]];
-  const all=[["What is collected","Only what you enter: amounts, dates, categories, notes, bills and budgets. An SMS you paste is read on your device and the message is not stored. The amount, date and payee are saved only if you tap Add."],...where,["Sharing","This app has no ads or analytics, and it does not sell your data."],["Files you download","CSV and backup files are not encrypted. Keep them somewhere safe."],["Your choices","You can delete single entries, or use Delete all data under More. Back up lets you keep a copy."],["Please do not enter","Bank passwords, PINs, OTPs or full card and account numbers."],["Updated","31 December 2026. Questions can go to the person who gave you this app."]];
+  const all=[["What is collected","Only what you enter: amounts, dates, categories, notes, bills and budgets. An SMS you paste is read on your device and the message is not stored. The amount, date and payee are saved only if you tap Add."],...where,["Calendar reminder","If you add the reminder to a calendar, that calendar provider receives its title, time, description and any app link. No spending data is included."],["Sharing","This app has no ads or analytics, and it does not sell your data."],["Files you download","CSV and backup files are not encrypted. Keep them somewhere safe."],["Your choices","You can delete single entries, or use Delete all data under More. Back up lets you keep a copy."],["Please do not enter","Bank passwords, PINs, OTPs or full card and account numbers."],["Updated","31 December 2026. Questions can go to the person who gave you this app."]];
   $("policyText").replaceChildren(...all.flatMap(([h,p])=>[el("h3",h),el("p",p)]));
 }
 function route(){const tab=["home","add","bills","history","more"].includes(location.hash.slice(1))?location.hash.slice(1):"home";
@@ -283,7 +331,7 @@ function route(){const tab=["home","add","bills","history","more"].includes(loca
 addEventListener("hashchange",route);
 options($("bCat"),["Rent","EMI","Utilities",...OUT.filter(c=>!["EMI","Rent","Utilities"].includes(c))]);options($("gCat"),OUT);
 $("date").value=today;route();policy();
-function useSetup(a){bills=a.filter(x=>x.type==="bill");budgets={};a.filter(x=>x.type==="budget").forEach(x=>budgets[x.cat]=x.amt)}
+function useSetup(a){bills=a.filter(x=>x.type==="bill");budgets={};const pr=a.find(x=>x.type==="prefs");hasPrefs=!!pr;prefs=pr?{time:pr.time,limit:pr.limit}:{time:"21:30",limit:0};a.filter(x=>x.type==="budget").forEach(x=>budgets[x.cat]=x.amt)}
 function ready(){["read","restoreBtn","wipe"].forEach(i=>$(i).disabled=false);chips();document.querySelectorAll("form .go").forEach(b=>b.disabled=false)}
 function local(){
   isLocal=true;policy();let s={tx:{},setup:{}},kept=true;try{s=JSON.parse(localStorage.getItem("passbook"))||s}catch(e){kept=false}
@@ -295,8 +343,8 @@ function local(){
 }
 async function start(){
   render();
-  if(!window.claude?.use){/*standalone*/downloads={save:async({filename,data})=>{const a=el("a");a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};$("csv").hidden=$("backup").hidden=false;return local()}
-  claude.use("downloads").then(d=>{if(d){downloads=d;$("csv").hidden=$("backup").hidden=false}});
+  if(!window.claude?.use){/*standalone*/downloads={save:async({filename,data})=>{const a=el("a");a.href=URL.createObjectURL(new Blob([data]));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};$("csv").hidden=$("backup").hidden=$("ics").hidden=false;return local()}
+  claude.use("downloads").then(d=>{if(d){downloads=d;$("csv").hidden=$("backup").hidden=$("ics").hidden=false}});
   const[db,user]=await Promise.all([claude.use("db"),claude.use("user")]);
   const me=user&&await user.id();
   if(!db||!me)return local();
