@@ -66,6 +66,7 @@ a.link{display:inline-block;border:1px solid var(--line);border-radius:10px;padd
 <section><div class="mute">Left this month</div><div class="big" id="net">₹0</div>
 <div class="row" style="justify-content:flex-start;gap:20px"><span>Income <b class="in" id="inc">₹0</b></span><span>Spent <b class="out" id="exp">₹0</b></span></div>
 <div class="mute" id="after"></div><p id="daily"></p></section>
+<section id="older" hidden><p id="olderText"></p><button type="button" id="olderGo"></button></section>
 <section id="alertBox" role="status" hidden><h2>Alerts</h2><ul id="alerts"></ul></section>
 <section id="dueBox"><h2>Bills to pay</h2><ul id="due"></ul></section>
 <section><h2>Where the money went</h2><ul id="cats"></ul></section>
@@ -160,8 +161,8 @@ function chips(){
   const fold=(title,a)=>{const d=el("details"),s=el("summary",named(title)),c=el("div",null,"chips");d.dataset.g=title;d.open=open.has(title);c.append(...a.map(chip));d.append(s,c);d.style.marginTop="10px";return d};
   const open=new Set([...$("chips").querySelectorAll("details[open]")].map(d=>d.dataset.g));
   $("chips").replaceChildren(...(kind==="in"?block("Type of income",IN):[...(frequent.length?block("Used often",frequent):[]),...block("Bills and daily",OUT.filter(c=>!ITEMS[c])),...Object.entries(ITEMS).map(([g,a])=>fold(g,a))]));
-  $("save").textContent=cat?"Save "+cat:"Choose a category";
-  $("save").disabled=!store||!cat;
+  $("save").textContent=!store?"Loading…":cat?"Save "+cat:"Save";
+  $("save").disabled=!store;
 }
 function billList(ul,list,paid,compact){
   ul.replaceChildren(...list.map(b=>{
@@ -208,8 +209,15 @@ $("ics").onclick=()=>{const e=reminder();save("bedtime-reminder.ics",["BEGIN:VCA
 $("prefs").onsubmit=async e=>{e.preventDefault();if(!store)return;const time=$("pTime").value,limit=Math.max(0,+$("pLimit").value||0);
   if(await store.put("setup","prefs",{type:"prefs",time,limit})){document.activeElement.blur();toast("Saved. If you changed the time, add the calendar reminder again.")}};
 
+function older(){
+  const last=tx.map(t=>t.d.slice(0,7)).filter(m=>m<month).sort().pop();
+  $("older").hidden=!last||tx.some(t=>t.d.startsWith(month));
+  if(!last)return;
+  $("olderText").textContent=`Nothing added in ${label(month,{month:"long"})} yet. Your earlier entries are still saved.`;
+  $("olderGo").textContent="View "+label(last,{month:"long",year:"numeric"});$("olderGo").onclick=()=>{month=last;render()};
+}
 function render(){
-  alerts();showPrefs();
+  older();alerts();showPrefs();
   $("month").textContent=label(month,{month:"short",year:"numeric"});
   const i=sum(inMonth(month,"in")),o=sum(inMonth(month,"out"));
   $("inc").textContent=rs(i);$("exp").textContent=rs(o);$("net").textContent=rs(i-o);$("net").className="big "+(i-o<0?"out":"");
@@ -288,7 +296,7 @@ function setKind(k){kind=k;cat="";$("kOut").setAttribute("aria-pressed",k==="out
 $("kOut").onclick=()=>setKind("out");$("kIn").onclick=()=>setKind("in");
 $("prev").onclick=()=>{month=shift(month,-1);render()};$("next").onclick=()=>{month=shift(month,1);render()};
 $("find").oninput=()=>render();
-$("tx").onsubmit=async e=>{e.preventDefault();if(!store||!cat)return;const amt=+$("amt").value,d=$("date").value;if(!(amt>0)||!d)return;
+$("tx").onsubmit=async e=>{e.preventDefault();if(!store)return;if(!cat){toast("Not saved yet. Tap a category, then Save.");return}const amt=+$("amt").value,d=$("date").value;if(!(amt>0)||!d)return;
   const id=uid(),name=cat;month=d.slice(0,7);
   if(await store.put("tx",id,{k:kind,cat,amt,d,m:month,note:$("note").value.trim()})){$("amt").value="";$("note").value="";cat="";render();const had=new Set(warnings(tx.filter(t=>t.id!==id)).map(x=>x[0])),fresh=warnings([...tx.filter(t=>t.id!==id),{id,k:kind,cat:name,amt,d}]).find(x=>!had.has(x[0]));
     toast(fresh&&kind==="out"?`Saved. ${fresh[1]}`:`Saved ${rs(amt)} for ${name}`,()=>store.del("tx",id))}};
@@ -329,6 +337,7 @@ function route(){const tab=["home","add","bills","history","more"].includes(loca
   document.querySelectorAll("nav a").forEach(a=>a.getAttribute("href")==="#"+tab?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
   $("months").hidden=tab==="add"||tab==="more";scrollTo(0,0)}
 addEventListener("hashchange",route);
+document.addEventListener("visibilitychange",()=>{const t=new Date();if(!document.hidden&&`${t.getFullYear()}-${pad(t.getMonth()+1)}-${pad(t.getDate())}`!==today)location.reload()});
 options($("bCat"),["Rent","EMI","Utilities",...OUT.filter(c=>!["EMI","Rent","Utilities"].includes(c))]);options($("gCat"),OUT);
 $("date").value=today;route();policy();
 function useSetup(a){bills=a.filter(x=>x.type==="bill");budgets={};const pr=a.find(x=>x.type==="prefs");hasPrefs=!!pr;prefs=pr?{time:pr.time,limit:pr.limit}:{time:"21:30",limit:0};a.filter(x=>x.type==="budget").forEach(x=>budgets[x.cat]=x.amt)}
@@ -349,7 +358,7 @@ async function start(){
   const me=user&&await user.id();
   if(!db||!me)return local();
   const root="data/users/"+me,cols={tx:db.collection(root),setup:db.collection(root+"/lists/setup")};
-  const fail=()=>{$("status").textContent="Could not save or load. Check your connection and reload."};
+  const fail=()=>{$("status").textContent="Could not save or load. Check your connection and reload.";toast("Not saved. Could not reach storage. Check your connection and reload.")};
   const run=async p=>{try{await p;return true}catch(e){fail();return false}};
   store={put:(c,id,v)=>run(cols[c].doc(id).set(v)),del:(c,id)=>run(cols[c].doc(id).delete())};
   const got={},timer=setTimeout(fail,10000);
